@@ -64,6 +64,7 @@ dialog{max-height:88dvh;overflow-y:auto}
 .grid .day{min-width:0;overflow:hidden}
 .day span{display:block;border-left:2px solid;padding-left:2px;text-align:left;white-space:nowrap;overflow:hidden}
 .day.sel span{border-color:var(--on)!important}
+.month{touch-action:pan-y}
 </style>
 </head>
 <body>
@@ -156,7 +157,7 @@ function render(){
  const d=D(sel),title=`${d.getFullYear()}년 ${d.getMonth()+1}월`;let h='';
  if(tab===0){
   const first=sel.slice(0,8)+'01',n=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
-  h=bar(title)+'<input id="q" type="search" placeholder="일정 검색"><div id="found"></div><div class="grid">'+head()+'<i></i>'.repeat(D(first).getDay());
+  h=bar(title)+'<input id="q" type="search" placeholder="일정 검색"><div id="found"></div><div class="grid month">'+head()+'<i></i>'.repeat(D(first).getDay());
   for(let k=0;k<n;k++){const s=shift(first,k),l=list(s);h+=dayBtn(s,l.slice(0,2).map(i=>'<span style="border-color:'+col(i)+'">'+esc(i.title)+'</span>').join('')+(l.length>2?'+'+(l.length-2):''))}
   h+=`</div><h3>${d.getMonth()+1}월 ${d.getDate()}일 (${W[d.getDay()]})</h3>`+rows(list(sel),sel);
  }else if(tab===1||tab===2){
@@ -228,6 +229,13 @@ document.addEventListener('click',e=>{
  else if(q.edit)return open(src().find(i=>i.id===q.edit));
  else return;
  render();
+});
+let sx=null,sy=0;
+document.addEventListener('touchstart',e=>{const t=e.touches[0];sx=tab===0&&e.touches.length===1&&e.target.closest('.month')?t.clientX:null;sy=t.clientY},{passive:true});
+document.addEventListener('touchend',e=>{
+ if(sx===null)return;const t=e.changedTouches[0],x=t.clientX-sx,y=t.clientY-sy;sx=null;
+ if(Math.abs(x)<50||Math.abs(x)<Math.abs(y)*1.5)return;
+ const d=D(sel);d.setDate(1);d.setMonth(d.getMonth()+(x<0?1:-1));sel=iso(d);render();
 });
 document.addEventListener('input',e=>{
  if(e.target.id!=='q')return;const k=e.target.value.trim().toLowerCase();
