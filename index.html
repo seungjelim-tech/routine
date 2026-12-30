@@ -134,7 +134,7 @@ const ICONS=[
 'M12 2.500a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM3 21c0-4.400 4-7 9-7s9 2.600 9 7z',
 'M3 4h4v4H3zM3 10h4v4H3zM3 16h4v4H3zM10 4.5h11v3H10zM10 10.5h11v3H10zM10 16.5h11v3H10z'];
 let tab=0,sel=today(),edit=null,picked=new Set,filter=0;
-const on=(i,s)=>i.type==='once'?s>=i.date&&s<=(i.end||i.date):s>=i.date&&(!i.end||s<=i.end)&&(i.type==='daily'||(i.type==='week'&&i.days.includes(D(s).getDay()))||(i.type==='month'&&s.slice(8)===i.date.slice(8))||(i.type==='year'&&s.slice(5)===i.date.slice(5)));
+const on=(i,s)=>i.type==='once'?s>=i.date&&s<=(i.end||i.date):s>=i.date&&(!i.end||i.end===i.date||s<=i.end)&&(i.type==='daily'||(i.type==='week'&&i.days.includes(D(s).getDay()))||(i.type==='month'&&s.slice(8)===i.date.slice(8))||(i.type==='year'&&s.slice(5)===i.date.slice(5)));
 const src=()=>tab===2?db.solo:tab===5?db.todo:db.items;
 const list=s=>src().filter(i=>on(i,s)).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
 const isDone=(i,s)=>!!db.done[s+'|'+i.id];
@@ -187,6 +187,8 @@ function open(i){
  $('#dt').textContent=i?'루틴 수정':'새 루틴';$('#f-title').value=i?.title||'';$('#f-type').value=i?.type||'once';
  $('#f-date').value=i?.date||sel;$('#f-time').value=i?.time||'';
  for(const k of ['end','etime','alarm','place','memo','color'])$('#f-'+k).value=i?.[k]||'';
+ if(i&&i.type!=='once'&&i.end===i.date)$('#f-end').value='';
+ $('#f-type').dataset.prev=$('#f-type').value;
  if(!i)$('#f-end').value=sel;
  if(!i)$('#f-end').dataset.auto=1;else delete $('#f-end').dataset.auto;$('#err').textContent='';
  $('#del').hidden=!i;$('#del').textContent='삭제';form();$('#dlg').showModal();
@@ -233,7 +235,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  const t=e.target;
- if(t.id==='f-type'){if($('#f-end').dataset.auto)$('#f-end').value=t.value==='once'?$('#f-date').value:'';return form()}
+ if(t.id==='f-type'){const x=$('#f-end');if(t.value==='once')x.value=$('#f-date').value;else if(t.dataset.prev==='once')x.value='';t.dataset.prev=t.value;return form()}
  if(t.id==='f-end'){delete t.dataset.auto;return}
  if(t.id==='f-date'){const x=$('#f-end');if($('#f-type').value==='once'&&(x.dataset.auto||x.value<t.value))x.value=t.value;return}
  if(t.id==='start'){db.start=+t.value;sel=today()}
