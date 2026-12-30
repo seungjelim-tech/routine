@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>나의 루틴</title>
+<meta name="claude:search" content="월간 달력, 주간 시간표, 오늘 할 일, 설정의 네 탭으로 된 루틴 관리 웹앱. 매일 반복, 요일별 반복, 하루짜리 일과를 만들고 완료 체크를 한다. 플래너, 투두 리스트, 습관 관리 앱과 비슷하다.">
+<style>
+:root{--bg:#f3f5f6;--card:#fff;--ink:#14181a;--sub:#6b757b;--line:#dde2e5;--ac:#ff9900;--on:#1c1200;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121517;--card:#1e2225;--ink:#f0f2f3;--sub:#8b949a;--line:#2d3337;--ac:#ff9900;--on:#1c1200;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121517;--card:#1e2225;--ink:#f0f2f3;--sub:#8b949a;--line:#2d3337;--ac:#ff9900;--on:#1c1200;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+main{max-width:560px;margin:auto;padding:16px 12px 150px}
+h1{font-size:24px;margin:4px 4px 16px}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0}
+.row{display:flex;align-items:center;gap:8px}
+.row h1{flex:1}
+.pill{padding:8px 14px;border-radius:99px;background:var(--card)}
+.sel{background:var(--ac);color:var(--on)}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.day{min-height:52px;border-radius:14px;padding:6px 0;border:1px solid transparent}
+.day.now{border-color:var(--ac)}
+.day small{display:block;font-size:10px;min-height:14px;opacity:.75}
+.item{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:14px;padding:12px;margin:8px 0}
+.item input{width:22px;height:22px;accent-color:var(--ac);flex:none}
+.item button{flex:1;text-align:left;overflow-wrap:anywhere}
+.item small{display:block;color:var(--sub);font-size:12px}
+.done button{text-decoration:line-through;color:var(--sub)}
+.week{display:grid;grid-template-columns:34px repeat(7,minmax(0,1fr));font-size:11px;text-align:center}
+.week>div{border-top:1px solid var(--line);padding:3px 1px;min-height:34px}
+.week button{display:block;width:100%;background:var(--card);border-left:3px solid var(--ac);border-radius:4px;margin-bottom:2px;padding:3px 1px;font-size:11px;overflow-wrap:anywhere}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;padding:9px 0 8px;color:var(--sub);font-size:12px}
+nav svg{display:block;width:26px;height:26px;margin:0 auto 4px;fill:currentColor}
+nav .on{color:var(--ac);font-weight:700}
+#add{position:fixed;right:20px;bottom:0;margin-bottom:calc(80px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:20px;background:var(--ink);color:var(--bg);font-size:30px}
+dialog{border:0;border-radius:20px;background:var(--card);color:var(--ink);width:min(92vw,420px);padding:20px}
+dialog label{display:block;margin:12px 0;color:var(--sub);font-size:13px}
+dialog input,dialog select,.set select{display:block;width:100%;margin-top:4px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-size:16px}
+#days{display:flex;gap:4px;margin:8px 0}
+#days button{flex:1;padding:8px 0;border-radius:10px;background:var(--bg)}
+#days button.sel{background:var(--ac);color:var(--on)}
+.set{background:var(--card);border-radius:14px;padding:16px;margin:8px 0}
+.empty{text-align:center;color:var(--sub);padding:40px 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main id="view"></main>
+<button id="add" aria-label="새 루틴">+</button>
+<nav id="nav"></nav>
+<dialog id="dlg">
+<b id="dt"></b>
+<label>이름<input id="f-title" maxlength="60"></label>
+<label>루틴 종류<select id="f-type"><option value="once">하루짜리 일과</option><option value="daily">매일 반복</option><option value="week">요일별 반복</option></select></label>
+<div id="days"></div>
+<label><span id="dl">날짜</span><input id="f-date" type="date"></label>
+<label>시간 (비워두면 시간 없는 할 일)<input id="f-time" type="time"></label>
+<p id="err" role="alert"></p>
+<div class="row"><button class="pill" id="del">삭제</button><span style="flex:1"></span><button class="pill" id="cancel">취소</button><button class="pill sel" id="save">저장</button></div>
+</dialog>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signInWithEmailAndPassword,EmailAuthProvider,linkWithCredential,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {initializeFirestore,persistentLocalCache,collection,doc,onSnapshot,setDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+const app=initializeApp({apiKey:"AIzaSyBeUrLn1NFohUqB8QeOhxuMWm_D4RS7v78",authDomain:"routine-tracker-3e3fc.firebaseapp.com",projectId:"routine-tracker-3e3fc",storageBucket:"routine-tracker-3e3fc.firebasestorage.app",messagingSenderId:"1018136759364",appId:"1:1018136759364:web:4f6b1de7f1401a6cef0011"});
+const auth=getAuth(app),fs=initializeFirestore(app,{localCache:persistentLocalCache()});
+const $=s=>document.querySelector(s),W='일월화수목금토',KEY='routine-v1';
+let db={items:[],solo:[],done:{},start:0},remote={},user=null,ready=false,subs=[];
+function docs(){
+ const o={};
+ for(const c of ['items','solo'])for(const i of db[c])o[c+'/'+i.id]=i;
+ for(const k in db.done)(o['done/'+k.slice(0,7)]??={})[k]=1;
+ if(db.start||remote['meta/settings'])o['meta/settings']={start:db.start};
+ return o;
+}
+const fail=e=>alert('저장하거나 불러오지 못했어요. ('+(e.code||e.message)+')');
+const ref=p=>doc(fs,'users/'+user.uid+'/'+p);
+function save(){
+ const o=docs();
+ for(const p in o){const j=JSON.stringify(o[p]);if(remote[p]!==j){remote[p]=j;setDoc(ref(p),o[p]).catch(fail)}}
+ for(const p in remote)if(!o[p]){delete remote[p];deleteDoc(ref(p)).catch(fail)}
+}
+function watch(){
+ const got=new Set;
+ subs=['items','solo','done','meta'].map(c=>onSnapshot(collection(fs,'users/'+user.uid+'/'+c),q=>{
+  for(const p in remote)if(p.startsWith(c+'/'))delete remote[p];
+  q.forEach(d=>remote[c+'/'+d.id]=JSON.stringify(d.data()));
+  const all=q.docs.map(d=>d.data());
+  if(c==='done')db.done=Object.assign({},...all);
+  else if(c==='meta')db.start=all[0]?.start||0;
+  else db[c]=all;
+  got.add(c);
+  if(got.size===4){if(!ready){ready=true;sel=today()}render()}
+ },fail));
+}
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const D=s=>new Date(s+'T12:00');
+const shift=(s,n)=>{const d=D(s);d.setDate(d.getDate()+n);return iso(d)};
+const today=()=>iso(new Date(Date.now()-db.start*36e5));
+const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const ICONS=[
+'M7 2h2v3h6V2h2v3h1a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h1zM5 10v2h14v-2zM7 14v3h3v-3z',
+'M3 5a2 2 0 0 1 2-2h2v18H5a2 2 0 0 1-2-2zM9.500 3h5v18h-5zM17 3h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-2z',
+'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM11 6h2v5.600l4 2.300-1 1.700-5-2.900z',
+'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM6.500 12.500 10.500 16.500 18 9l-1.700-1.700-5.800 5.800-2.300-2.300z',
+'M12 2.500a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM3 21c0-4.400 4-7 9-7s9 2.600 9 7z'];
+let tab=0,sel=today(),edit=null,picked=new Set,filter=0;
+const on=(i,s)=>i.type==='once'?i.date===s:s>=i.date&&(!i.end||s<=i.end)&&(i.type==='daily'||i.days.includes(D(s).getDay()));
+const src=()=>tab===2?db.solo:db.items;
+const list=s=>src().filter(i=>on(i,s)).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+const isDone=(i,s)=>!!db.done[s+'|'+i.id];
+const kind=i=>i.type==='daily'?'매일':i.type==='week'?'매주 '+i.days.map(d=>W[d]).join(' '):'하루';
+const head=()=>[...W].map(w=>'<span>'+w+'</span>').join('');
+const rows=(l,s)=>l.map(i=>`<div class="item ${isDone(i,s)?'done':''}"><input type="checkbox" data-check="${i.id}" ${isDone(i,s)?'checked':''} aria-label="${esc(i.title)} 완료"><button data-edit="${i.id}">${esc(i.title)}<small>${i.time||'시간 없음'}, ${kind(i)}</small></button></div>`).join('')||'<p class="empty">등록된 일과가 없어요.<br>+ 버튼으로 추가해 보세요.</p>';
+const weekDates=()=>{const s=shift(sel,-D(sel).getDay());return[...W].map((_,n)=>shift(s,n))};
+const bar=(t)=>`<div class="row"><h1>${t}</h1><button class="pill" data-move="-1" aria-label="이전">‹</button><button class="pill" data-today>오늘</button><button class="pill" data-move="1" aria-label="다음">›</button></div>`;
+const dayBtn=(s,extra)=>`<button class="day ${s===sel?'sel':''} ${s===today()?'now':''}" data-day="${s}">${D(s).getDate()}<small>${extra}</small></button>`;
+function render(){
+ $('#nav').hidden=!ready;
+ if(!ready){
+  $('#add').hidden=true;
+  $('#view').innerHTML=user?'<p class="empty">불러오는 중이에요.</p>':'<h1>나의 루틴</h1><div class="set"><button class="pill sel" id="google">구글로 로그인</button></div><div class="set"><label>이메일<input id="email" type="email" autocomplete="username"></label><label>비밀번호<input id="pw" type="password" autocomplete="current-password"></label><button class="pill" id="login">이메일로 로그인</button><p id="msg" role="alert"></p></div>';
+  return;
+ }
+ const d=D(sel),title=`${d.getFullYear()}년 ${d.getMonth()+1}월`;let h='';
+ if(tab===0){
+  const first=sel.slice(0,8)+'01',n=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+  h=bar(title)+'<div class="grid">'+head()+'<i></i>'.repeat(D(first).getDay());
+  for(let k=0;k<n;k++){const s=shift(first,k),c=list(s).length;h+=dayBtn(s,c?c+'개':'')}
+  h+=`</div><h3>${d.getMonth()+1}월 ${d.getDate()}일 (${W[d.getDay()]})</h3>`+rows(list(sel),sel);
+ }else if(tab===1||tab===2){
+  const ds=weekDates(),all=ds.map(list),hours=new Set([7,9,12,15,18,21]);
+  all.flat().forEach(i=>i.time&&hours.add(+i.time.slice(0,2)));
+  const cell=(k,f)=>'<div>'+all[k].filter(f).map(i=>`<button data-edit="${i.id}" style="${isDone(i,ds[k])?'text-decoration:line-through;opacity:.5':''}">${esc(i.title)}</button>`).join('')+'</div>';
+  h=bar(title)+(tab===2?'<p>별도 일과표: 다른 탭에는 표시되지 않아요.</p>':'')+'<div class="week"><span></span>'+ds.map((s,k)=>`<button style="border:0;background:${s===today()?'var(--ac)':'none'};color:${s===today()?'var(--on)':'inherit'}" data-day="${s}">${W[k]}<br>${D(s).getDate()}</button>`).join('');
+  h+='<div>종일</div>'+ds.map((_,k)=>cell(k,i=>!i.time)).join('');
+  [...hours].sort((a,b)=>a-b).forEach(x=>h+=`<div>${x}시</div>`+ds.map((_,k)=>cell(k,i=>i.time&&+i.time.slice(0,2)===x)).join(''));
+  h+='</div>';
+ }else if(tab===3){
+  const l=list(sel),c=l.filter(i=>isDone(i,sel)).length,counts=[l.length,l.length-c,c];
+  h=bar(title)+'<div class="grid">'+head()+weekDates().map(s=>dayBtn(s,'')).join('')+`</div><h3>${d.getMonth()+1}월 ${d.getDate()}일 할 일 ${c}/${l.length}</h3><div class="row">`+['전체','미완료','완료'].map((t,k)=>`<button class="pill ${filter===k?'sel':''}" data-filter="${k}">${t} ${counts[k]}</button>`).join('')+'</div>'+rows(l.filter(i=>!filter||isDone(i,sel)===(filter===2)),sel);
+ }else{
+  h=`<h1>내 정보</h1><div class="set"><b>계정</b><p>${esc(user.email||'')}</p>${user.providerData.some(p=>p.providerId==='password')?'<p>이메일 로그인도 쓸 수 있어요.</p>':'<label>이메일 로그인용 비밀번호 만들기 (6자 이상)<input id="newpw" type="password" autocomplete="new-password"></label><button class="pill" id="link">비밀번호 추가</button>'}<p id="msg" role="alert"></p><button class="pill" id="logout">로그아웃</button></div><div class="set"><label>하루가 바뀌는 시각<select id="start">${[0,1,2,3,4,5,6].map(n=>`<option value="${n}" ${db.start===n?'selected':''}>${n?'새벽 '+n+'시':'자정'}</option>`).join('')}</select></label></div><div class="set">등록한 루틴 ${db.items.length}개</div>`;
+ }
+ $('#view').innerHTML=h;
+ $('#add').hidden=tab===1||tab===4;
+ $('#nav').innerHTML=[0,1,3,2,4].map(k=>[k,['달력','주간표','별도표','오늘','내 정보'][k]]).map(([k,t])=>`<button class="${tab===k?'on':''}" data-tab="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${ICONS[k]}"/></svg>${t}</button>`).join('');
+}
+function form(){
+ const t=$('#f-type').value;
+ $('#days').hidden=t!=='week';$('#dl').textContent=t==='once'?'날짜':'시작 날짜';
+ $('#days').innerHTML=[...W].map((w,n)=>`<button class="${picked.has(n)?'sel':''}" data-w="${n}" aria-pressed="${picked.has(n)}">${w}</button>`).join('');
+}
+function open(i){
+ edit=i||null;picked=new Set(i?.days||[D(sel).getDay()]);
+ $('#dt').textContent=i?'루틴 수정':'새 루틴';$('#f-title').value=i?.title||'';$('#f-type').value=i?.type||'once';
+ $('#f-date').value=i?.date||sel;$('#f-time').value=i?.time||'';$('#err').textContent='';
+ $('#del').hidden=!i;$('#del').textContent='삭제';form();$('#dlg').showModal();
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;const q=b.dataset;
+ const say=t=>$('#msg').textContent=t;
+ if(b.id==='google')return signInWithPopup(auth,new GoogleAuthProvider()).catch(x=>say('로그인하지 못했어요. ('+x.code+')'));
+ if(b.id==='login')return signInWithEmailAndPassword(auth,$('#email').value.trim(),$('#pw').value).catch(x=>say('이메일과 비밀번호를 확인해 주세요. ('+x.code+')'));
+ if(b.id==='link')return linkWithCredential(user,EmailAuthProvider.credential(user.email,$('#newpw').value)).then(()=>render()).catch(x=>say('추가하지 못했어요. 다시 로그인한 뒤 시도해 주세요. ('+x.code+')'));
+ if(b.id==='logout')return signOut(auth);
+ if(q.w!==undefined){const n=+q.w;picked.has(n)?picked.delete(n):picked.add(n);form();return}
+ if(b.id==='add')return open();
+ if(b.id==='cancel')return $('#dlg').close();
+ if(edit&&(b.id==='save'||b.id==='del')){edit=src().find(i=>i.id===edit.id);if(!edit)return $('#dlg').close()}
+ if(b.id==='save'){
+  const title=$('#f-title').value.trim(),type=$('#f-type').value,date=$('#f-date').value;
+  if(!title||!date||(type==='week'&&!picked.size)){$('#err').textContent='이름, 날짜, 요일을 확인해 주세요.';return}
+  const v={title,type,date,time:$('#f-time').value,days:[...picked].sort()};
+  edit?Object.assign(edit,v):src().push({id:Date.now().toString(36),...v});
+  save();$('#dlg').close();
+ }else if(b.id==='del'){
+  if(b.textContent==='삭제'){b.textContent=edit.type==='once'?'한 번 더 눌러 삭제':'오늘부터 삭제';return}
+  if(edit.type==='once'||edit.date>=today())src().splice(src().indexOf(edit),1);else edit.end=shift(today(),-1);
+  save();$('#dlg').close();
+ }else if(q.tab){tab=+q.tab;if(tab===3)sel=today()}
+ else if(q.day)sel=q.day;
+ else if(q.filter)filter=+q.filter;
+ else if(q.today!==undefined)sel=today();
+ else if(q.move){if(tab===0){const d=D(sel);d.setDate(1);d.setMonth(d.getMonth()+ +q.move);sel=iso(d)}else sel=shift(sel,7*q.move)}
+ else if(q.edit)return open(src().find(i=>i.id===q.edit));
+ else return;
+ render();
+});
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.id==='f-type')return form();
+ if(t.id==='start'){db.start=+t.value;sel=today()}
+ else if(t.dataset.check){const k=sel+'|'+t.dataset.check;t.checked?db.done[k]=1:delete db.done[k]}
+ else return;
+ save();render();
+});
+onAuthStateChanged(auth,u=>{
+ subs.forEach(f=>f());subs=[];user=u;ready=false;remote={};db={items:[],solo:[],done:{},start:0};tab=0;
+ $('#dlg').close();render();if(u)watch();
+});
+</script>
+</body>
+</html>
