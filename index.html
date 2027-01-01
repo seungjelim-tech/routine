@@ -187,9 +187,9 @@ function render(){
   return;
  }
  const d=D(sel),title=`${d.getFullYear()}년 ${d.getMonth()+1}월`;let h='';
- if(tab===0){
+ if(tab===0||tab===5){
   const first=sel.slice(0,8)+'01',n=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
-  h=bar(title)+'<input id="q" type="search" placeholder="일정 검색"><div id="found"></div><div class="month"><div class="wk">'+head()+'</div>'+monthWeeks(first,n);
+  h=bar(title)+(tab===5?'<p>별도 할 일: 다른 탭에는 표시되지 않아요.</p>':'')+'<input id="q" type="search" placeholder="일정 검색"><div id="found"></div><div class="month"><div class="wk">'+head()+'</div>'+monthWeeks(first,n);
   h+=`</div><h3>${d.getMonth()+1}월 ${d.getDate()}일 (${W[d.getDay()]})</h3>`+rows(list(sel),sel);
  }else if(tab===1||tab===2){
   const ds=weekDates(),all=ds.map(list),hours=new Set([7,9,12,15,18,21]);
@@ -199,9 +199,9 @@ function render(){
   h+='<div>종일</div>'+ds.map((_,k)=>cell(k,i=>!i.time)).join('');
   [...hours].sort((a,b)=>a-b).forEach(x=>h+=`<div>${x}시</div>`+ds.map((_,k)=>cell(k,i=>i.time&&+i.time.slice(0,2)===x)).join(''));
   h+='</div>';
- }else if(tab===3||tab===5){
+ }else if(tab===3){
   const l=list(sel),c=l.filter(i=>isDone(i,sel)).length,counts=[l.length,l.length-c,c];
-  h=bar(title)+(tab===5?'<p>별도 할 일: 다른 탭에는 표시되지 않아요.</p>':'')+'<div class="grid">'+head()+weekDates().map(s=>dayBtn(s,'')).join('')+`</div><h3>${d.getMonth()+1}월 ${d.getDate()}일 할 일 ${c}/${l.length}</h3><div class="row">`+['전체','미완료','완료'].map((t,k)=>`<button class="pill ${filter===k?'sel':''}" data-filter="${k}">${t} ${counts[k]}</button>`).join('')+'</div>'+rows(l.filter(i=>!filter||isDone(i,sel)===(filter===2)),sel);
+  h=bar(title)+'<div class="grid">'+head()+weekDates().map(s=>dayBtn(s,'')).join('')+`</div><h3>${d.getMonth()+1}월 ${d.getDate()}일 할 일 ${c}/${l.length}</h3><div class="row">`+['전체','미완료','완료'].map((t,k)=>`<button class="pill ${filter===k?'sel':''}" data-filter="${k}">${t} ${counts[k]}</button>`).join('')+'</div>'+rows(l.filter(i=>!filter||isDone(i,sel)===(filter===2)),sel);
  }else{
   h=`<h1>내 정보</h1><div class="set"><b>계정</b><p>${esc(user.email||'')}</p>${user.providerData.some(p=>p.providerId==='password')?'<p>이메일 로그인도 쓸 수 있어요.</p>':'<label>이메일 로그인용 비밀번호 만들기 (6자 이상)<input id="newpw" type="password" autocomplete="new-password"></label><button class="pill" id="link">비밀번호 추가</button>'}<p id="msg" role="alert"></p><button class="pill" id="logout">로그아웃</button></div><div class="set"><label>하루가 바뀌는 시각<select id="start">${[0,1,2,3,4,5,6].map(n=>`<option value="${n}" ${db.start===n?'selected':''}>${n?'새벽 '+n+'시':'자정'}</option>`).join('')}</select></label></div><div class="set">등록한 루틴 ${db.items.length}개</div>`;
  }
@@ -252,17 +252,17 @@ document.addEventListener('click',e=>{
   src().splice(src().indexOf(edit),1);
   for(const k in db.done)if(k.endsWith('|'+edit.id))delete db.done[k];
   save();$('#dlg').close();
- }else if(q.tab){tab=+q.tab;if(tab===3||tab===5)sel=today()}
+ }else if(q.tab){tab=+q.tab;if(tab===3)sel=today()}
  else if(q.day)sel=q.day;
  else if(q.filter)filter=+q.filter;
  else if(q.today!==undefined)sel=today();
- else if(q.move){if(tab===0){const d=D(sel);d.setDate(1);d.setMonth(d.getMonth()+ +q.move);sel=iso(d)}else sel=shift(sel,7*q.move)}
+ else if(q.move){if(tab===0||tab===5){const d=D(sel);d.setDate(1);d.setMonth(d.getMonth()+ +q.move);sel=iso(d)}else sel=shift(sel,7*q.move)}
  else if(q.edit)return open(src().find(i=>i.id===q.edit));
  else return;
  render();
 });
 let sx=null,sy=0;
-document.addEventListener('touchstart',e=>{const t=e.touches[0];sx=tab===0&&e.touches.length===1&&e.target.closest('.month')?t.clientX:null;sy=t.clientY},{passive:true});
+document.addEventListener('touchstart',e=>{const t=e.touches[0];sx=(tab===0||tab===5)&&e.touches.length===1&&e.target.closest('.month')?t.clientX:null;sy=t.clientY},{passive:true});
 document.addEventListener('touchend',e=>{
  if(sx===null)return;const t=e.changedTouches[0],x=t.clientX-sx,y=t.clientY-sy;sx=null;
  if(Math.abs(x)<50||Math.abs(x)<Math.abs(y)*1.5)return;
@@ -270,7 +270,7 @@ document.addEventListener('touchend',e=>{
 });
 document.addEventListener('input',e=>{
  if(e.target.id!=='q')return;const k=e.target.value.trim().toLowerCase();
- $('#found').innerHTML=k?db.items.filter(i=>[i.title,i.place,i.memo].join(' ').toLowerCase().includes(k)).slice(0,30).map(i=>`<div class="item"><button data-edit="${i.id}">${esc(i.title)}<small>${i.date}, ${kind(i)}</small></button></div>`).join('')||'<p>검색 결과가 없어요.</p>':'';
+ $('#found').innerHTML=k?src().filter(i=>[i.title,i.place,i.memo].join(' ').toLowerCase().includes(k)).slice(0,30).map(i=>`<div class="item"><button data-edit="${i.id}">${esc(i.title)}<small>${i.date}, ${kind(i)}</small></button></div>`).join('')||'<p>검색 결과가 없어요.</p>':'';
 });
 document.addEventListener('change',e=>{
  const t=e.target;
